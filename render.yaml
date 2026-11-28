@@ -13,7 +13,7 @@ services:
     runtime: docker
     dockerContext: .
     dockerfilePath: ./Dockerfile
-    plan: starter
+    plan: free
     healthCheckPath: /actuator/health
     envVars:
       - key: SERVICE_NAME
@@ -30,7 +30,7 @@ services:
     runtime: docker
     dockerContext: .
     dockerfilePath: ./Dockerfile
-    plan: starter
+    plan: free
     envVars:
       - key: SERVICE_NAME
         value: auth-service
@@ -44,7 +44,7 @@ services:
     runtime: docker
     dockerContext: .
     dockerfilePath: ./Dockerfile
-    plan: starter
+    plan: free
     envVars:
       - key: SERVICE_NAME
         value: userservice
@@ -58,7 +58,7 @@ services:
     runtime: docker
     dockerContext: .
     dockerfilePath: ./Dockerfile
-    plan: starter
+    plan: free
     envVars:
       - key: SERVICE_NAME
         value: bookservice
@@ -72,7 +72,7 @@ services:
     runtime: docker
     dockerContext: .
     dockerfilePath: ./Dockerfile
-    plan: starter
+    plan: free
     envVars:
       - key: SERVICE_NAME
         value: loanservice
@@ -86,7 +86,7 @@ services:
     runtime: docker
     dockerContext: .
     dockerfilePath: ./Dockerfile
-    plan: starter
+    plan: free
     envVars:
       - key: SERVICE_NAME
         value: fine-service
