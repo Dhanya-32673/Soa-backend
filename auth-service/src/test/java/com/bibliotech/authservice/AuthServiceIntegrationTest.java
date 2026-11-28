@@ -27,6 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@SuppressWarnings({"null", "unused"})
 public class AuthServiceIntegrationTest {
 
     @Autowired
