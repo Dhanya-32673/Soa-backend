@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: bibliotech-backend
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: SERVICE_NAME
+        value: all
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ALLOWED_ORIGINS
+        value: http://localhost:5173,https://*.onrender.com
+      - key: JPA_SHOW_SQL
+        value: "false"
+      - key: JPA_DDL_AUTO
+        value: update

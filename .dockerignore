@@ -1,0 +1,16 @@
+.git
+.gitignore
+**/target
+.metadata
+.settings
+.classpath
+.project
+.idea
+*.iml
+*.log
+logs
+.DS_Store
+*.md
+.env
+.env.*
+docker-compose*.yml
