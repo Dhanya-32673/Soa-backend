@@ -35,6 +35,16 @@ services:
       - fromGroup: bibliotech-shared-config
       - key: CORS_ALLOWED_ORIGINS
         value: http://localhost:5173,https://*.onrender.com,https://*.vercel.app,https://*.netlify.app
+      - key: AUTH_SERVICE_URI
+        value: https://auth-service-0hai.onrender.com
+      - key: USER_SERVICE_URI
+        value: https://userservice-pmo3.onrender.com
+      - key: BOOK_SERVICE_URI
+        value: https://bookservice-35ve.onrender.com
+      - key: LOAN_SERVICE_URI
+        value: https://loanservice-fo7p.onrender.com
+      - key: FINE_SERVICE_URI
+        value: https://fine-service-vt2b.onrender.com
 
   # ----------------------------------------------------------------------------
   # 3. AUTH SERVICE (/auth/**)
@@ -116,6 +126,9 @@ envVarGroups:
       # Eureka Server URL (Render Public URL)
       - key: EUREKA_SERVER_URL
         value: https://eurekaserver-ljtq.onrender.com/eureka/
+      # Public Port for Eureka Dashboard Links
+      - key: EUREKA_INSTANCE_PORT
+        value: "443"
 
       # Supabase PostgreSQL (IPv4 Session Pooler with SSL)
       - key: SPRING_DATASOURCE_URL
