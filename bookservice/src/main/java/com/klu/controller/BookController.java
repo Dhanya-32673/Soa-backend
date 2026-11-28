@@ -2,6 +2,7 @@ package com.klu.controller;
 
 import java.util.List;
 
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,16 +16,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.klu.entity.Book;
 import com.klu.service.BookService;
 
-
-
 @RestController
-
-
-
 @RequestMapping("/books")
-
-
-
 public class BookController {
 
     private final BookService service;
@@ -33,19 +26,16 @@ public class BookController {
         this.service = service;
     }
 
-    
     @PostMapping
-    public Book addBook(@RequestBody Book book) {
+    public Book addBook(@Valid @RequestBody Book book) {
         return service.addBook(book);
     }
 
-    
     @GetMapping
     public List<Book> getAllBooks() {
         return service.getAllBooks();
     }
 
-  
     @GetMapping("/{id}")
     public Book getBookById(@PathVariable Long id) {
         return service.getBookById(id);
@@ -54,11 +44,10 @@ public class BookController {
     @PutMapping("/{id}")
     public Book updateBook(
             @PathVariable Long id,
-            @RequestBody Book book) {
+            @Valid @RequestBody Book book) {
 
         return service.updateBook(id, book);
     }
-
 
     @DeleteMapping("/{id}")
     public ResponseEntity<String> deleteBook(

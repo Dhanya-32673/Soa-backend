@@ -2,6 +2,7 @@ package com.klu.controller;
 
 import java.util.List;
 
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,7 +35,7 @@ public class LoanController {
     // ==========================================
 
     @PostMapping
-    public Loan createLoan(@RequestBody Loan loan) {
+    public Loan createLoan(@Valid @RequestBody Loan loan) {
         return service.createLoan(loan);
     }
 

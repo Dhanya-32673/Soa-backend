@@ -18,8 +18,11 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -43,7 +46,7 @@ public class AuthServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("19, 20: Registration, JWT login, and token validation")
+    @DisplayName("Positive: Registration, JWT login, and token validation")
     void testRegistrationAndLogin() throws Exception {
         // 1. Register student
         RegisterRequest registerRequest = new RegisterRequest();
@@ -91,7 +94,6 @@ public class AuthServiceIntegrationTest {
         assertNotNull(authResponse.getToken());
 
         // 5. Parse and validate claims
-        // Need verification using secret key
         javax.crypto.SecretKey key = io.jsonwebtoken.security.Keys.hmacShaKeyFor(
                 "bibliotechSuperSecretKeyForJWT2026ChangeThisBeforeSubmission".getBytes()
         );
@@ -103,5 +105,64 @@ public class AuthServiceIntegrationTest {
 
         assertEquals("dhanya_student", claims.getSubject());
         assertEquals("STUDENT", claims.get("role", String.class));
+    }
+
+    @Test
+    @DisplayName("Positive: Register librarian and verify role in token")
+    void testRegisterLibrarian() throws Exception {
+        RegisterRequest librarianReq = new RegisterRequest("librarian_admin", "adminPass123", Role.LIBRARIAN);
+
+        mockMvc.perform(post("/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(librarianReq)))
+                .andExpect(status().isOk());
+
+        LoginRequest loginReq = new LoginRequest("librarian_admin", "adminPass123");
+        MvcResult res = mockMvc.perform(post("/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(loginReq)))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        AuthResponse authRes = objectMapper.readValue(res.getResponse().getContentAsString(), AuthResponse.class);
+        assertEquals("LIBRARIAN", authRes.getRole());
+    }
+
+    @Test
+    @DisplayName("Negative: Registration validation fails on blank or short credentials (400)")
+    void testRegisterValidationFailure() throws Exception {
+        RegisterRequest invalidReq = new RegisterRequest("", "123", Role.STUDENT);
+
+        mockMvc.perform(post("/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(invalidReq)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.errors.username").exists())
+                .andExpect(jsonPath("$.errors.password").exists());
+    }
+
+    @Test
+    @DisplayName("Negative: Login validation fails on blank username or password (400)")
+    void testLoginValidationFailure() throws Exception {
+        LoginRequest invalidLogin = new LoginRequest("", "");
+
+        mockMvc.perform(post("/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(invalidLogin)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    @DisplayName("Negative: Login with non-existent user returns 401 Unauthorized")
+    void testLoginNonExistentUser() throws Exception {
+        LoginRequest loginReq = new LoginRequest("non_existent_user", "password123");
+
+        mockMvc.perform(post("/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(loginReq)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().string(containsString("Invalid username or password")));
     }
 }

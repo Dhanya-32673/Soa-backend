@@ -24,7 +24,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -190,7 +191,8 @@ public class LoanServiceIntegrationTest {
         // Student cannot view all loans -> 403 Forbidden
         mockMvc.perform(get("/loans")
                 .header("Authorization", studentJwt))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
 
         // Librarian can view all loans -> 200 OK
         mockMvc.perform(get("/loans")
@@ -199,6 +201,52 @@ public class LoanServiceIntegrationTest {
 
         // Missing token -> 401 Unauthorized
         mockMvc.perform(get("/loans"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+    }
+
+    @Test
+    @DisplayName("Negative: Loan creation fails with 400 Bad Request on null fields")
+    void testLoanValidationFailure() throws Exception {
+        String studentJwt = createToken("student1", "STUDENT");
+
+        mockMvc.perform(post("/loans")
+                .header("Authorization", studentJwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.errors.userId").exists())
+                .andExpect(jsonPath("$.errors.bookId").exists());
+    }
+
+    @Test
+    @DisplayName("Negative: Return non-existent loan returns 404 Not Found")
+    void testReturnNonExistentLoan() throws Exception {
+        String studentJwt = createToken("student1", "STUDENT");
+
+        mockMvc.perform(put("/loans/999999/return")
+                .header("Authorization", studentJwt))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+    }
+
+    @Test
+    @DisplayName("Negative: Book Service failure maps to 503 Service Unavailable")
+    void testDownstreamServiceUnavailable() throws Exception {
+        mockServer.expect(requestTo("http://BOOKSERVICE/books/301/borrow"))
+                .andExpect(method(HttpMethod.PUT))
+                .andRespond(withServerError());
+
+        Loan loan = new Loan();
+        loan.setUserId(99L);
+        loan.setBookId(301L);
+
+        ResponseStatusException ex = assertThrows(
+                ResponseStatusException.class,
+                () -> loanService.createLoan(loan)
+        );
+        assertEquals(503, ex.getStatusCode().value());
+        assertTrue(ex.getReason().contains("Book Service unavailable"));
     }
 }

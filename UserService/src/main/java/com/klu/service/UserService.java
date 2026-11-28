@@ -2,7 +2,9 @@ package com.klu.service;
 
 import java.util.List;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.klu.entity.User;
 import com.klu.repository.UserRepository;
@@ -26,11 +28,10 @@ public class UserService {
 
     public User getUserById(Long id) {
         return repository.findById(id)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found with id: " + id));
     }
 
     public User updateUser(Long id, User user) {
-
         User existingUser = getUserById(id);
 
         existingUser.setName(user.getName());
@@ -40,9 +41,8 @@ public class UserService {
     }
 
     public void deleteUser(Long id) {
-
         if (!repository.existsById(id)) {
-            throw new RuntimeException("User not found");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found with id: " + id);
         }
 
         repository.deleteById(id);

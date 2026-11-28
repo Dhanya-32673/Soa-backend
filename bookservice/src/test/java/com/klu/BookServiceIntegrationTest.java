@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -50,7 +51,6 @@ public class BookServiceIntegrationTest {
     }
 
     private String createToken(String username, String role) {
-        // Build valid token using the service's key
         java.util.Date now = new java.util.Date();
         java.util.Date expiry = new java.util.Date(now.getTime() + 3600000);
         javax.crypto.SecretKey key = io.jsonwebtoken.security.Keys.hmacShaKeyFor(
@@ -110,14 +110,16 @@ public class BookServiceIntegrationTest {
         mockMvc.perform(post("/books")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"title\":\"Domain-Driven Design\",\"author\":\"Eric Evans\",\"availableCopies\":3}"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
 
         // Student attempting Librarian operation -> 403 Forbidden
         mockMvc.perform(post("/books")
                 .header("Authorization", studentJwt)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"title\":\"Domain-Driven Design\",\"author\":\"Eric Evans\",\"availableCopies\":3}"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
 
         // Librarian adding book -> 200 OK
         mockMvc.perform(post("/books")
@@ -126,5 +128,33 @@ public class BookServiceIntegrationTest {
                 .content("{\"title\":\"Domain-Driven Design\",\"author\":\"Eric Evans\",\"availableCopies\":3}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.bookId").exists());
+    }
+
+    @Test
+    @DisplayName("Negative: Add book with blank fields or negative copies returns 400 Bad Request")
+    void testBookValidationFailure() throws Exception {
+        mockMvc.perform(post("/books")
+                .header("Authorization", librarianToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"\",\"author\":\"\",\"availableCopies\":-5}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.errors.title").exists())
+                .andExpect(jsonPath("$.errors.author").exists())
+                .andExpect(jsonPath("$.errors.availableCopies").exists());
+    }
+
+    @Test
+    @DisplayName("Negative: Non-existent book returns 404 Not Found")
+    void testBookNotFound() throws Exception {
+        mockMvc.perform(get("/books/999999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").value(containsString("Book not found")));
+
+        mockMvc.perform(delete("/books/999999")
+                .header("Authorization", librarianToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
     }
 }

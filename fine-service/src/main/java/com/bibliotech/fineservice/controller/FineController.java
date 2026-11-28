@@ -4,6 +4,7 @@ import com.bibliotech.fineservice.dto.FineCalculateRequest;
 import com.bibliotech.fineservice.model.Fine;
 import com.bibliotech.fineservice.model.FineStatus;
 import com.bibliotech.fineservice.repository.FineRepository;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
@@ -29,7 +30,7 @@ public class FineController {
     // Called by Rental Service (Dhanya) whenever a book is returned.
     // If it's on time, no fine is created and amount 0 is returned.
     @PostMapping("/calculate")
-    public ResponseEntity<?> calculateFine(@RequestBody FineCalculateRequest request) {
+    public ResponseEntity<?> calculateFine(@Valid @RequestBody FineCalculateRequest request) {
         long daysBorrowed = ChronoUnit.DAYS.between(request.getIssueDate(), request.getReturnDate());
         long overdueDays = Math.max(0, daysBorrowed - loanPeriodDays);
 

@@ -108,6 +108,27 @@ public class FineServiceIntegrationTest {
     @Test
     void testUnauthorizedWithoutToken() throws Exception {
         mockMvc.perform(get("/fines/1"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+    }
+
+    @Test
+    void testValidationFailure_NullFieldsReturns400() throws Exception {
+        mockMvc.perform(post("/fines/calculate")
+                .header("Authorization", studentToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.errors.rentalId").exists())
+                .andExpect(jsonPath("$.errors.issueDate").exists())
+                .andExpect(jsonPath("$.errors.returnDate").exists());
+    }
+
+    @Test
+    void testFineNotFound_Returns404() throws Exception {
+        mockMvc.perform(get("/fines/999999")
+                .header("Authorization", studentToken))
+                .andExpect(status().isNotFound());
     }
 }
