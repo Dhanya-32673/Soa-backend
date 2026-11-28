@@ -1,12 +1,26 @@
 # ==============================================================================
 # Render Blueprint (render.yaml) for Bibliotech Spring Boot Microservices
-# External Eureka Server: https://my-backend-api-tefj.onrender.com
+# All 7 Microservices (Including Eureka Discovery Server)
 # Supabase PostgreSQL: aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres
 # ==============================================================================
 
 services:
   # ----------------------------------------------------------------------------
-  # 1. API GATEWAY (Public Entrypoint)
+  # 1. EUREKA SERVER (Service Discovery Dashboard)
+  # ----------------------------------------------------------------------------
+  - type: web
+    name: eurekaserver
+    runtime: docker
+    dockerContext: .
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: SERVICE_NAME
+        value: eurekaserver
+
+  # ----------------------------------------------------------------------------
+  # 2. API GATEWAY (Public Entrypoint)
   # ----------------------------------------------------------------------------
   - type: web
     name: apigateway
@@ -23,7 +37,7 @@ services:
         value: http://localhost:5173,https://*.onrender.com,https://*.vercel.app,https://*.netlify.app
 
   # ----------------------------------------------------------------------------
-  # 2. AUTH SERVICE (/auth/**)
+  # 3. AUTH SERVICE (/auth/**)
   # ----------------------------------------------------------------------------
   - type: web
     name: auth-service
@@ -31,13 +45,14 @@ services:
     dockerContext: .
     dockerfilePath: ./Dockerfile
     plan: free
+    healthCheckPath: /health
     envVars:
       - key: SERVICE_NAME
         value: auth-service
       - fromGroup: bibliotech-shared-config
 
   # ----------------------------------------------------------------------------
-  # 3. USER SERVICE (/users/**)
+  # 4. USER SERVICE (/users/**)
   # ----------------------------------------------------------------------------
   - type: web
     name: userservice
@@ -51,7 +66,7 @@ services:
       - fromGroup: bibliotech-shared-config
 
   # ----------------------------------------------------------------------------
-  # 4. BOOK SERVICE (/books/**)
+  # 5. BOOK SERVICE (/books/**)
   # ----------------------------------------------------------------------------
   - type: web
     name: bookservice
@@ -65,7 +80,7 @@ services:
       - fromGroup: bibliotech-shared-config
 
   # ----------------------------------------------------------------------------
-  # 5. LOAN SERVICE (/loans/**)
+  # 6. LOAN SERVICE (/loans/**)
   # ----------------------------------------------------------------------------
   - type: web
     name: loanservice
@@ -79,7 +94,7 @@ services:
       - fromGroup: bibliotech-shared-config
 
   # ----------------------------------------------------------------------------
-  # 6. FINE SERVICE (/fines/**)
+  # 7. FINE SERVICE (/fines/**)
   # ----------------------------------------------------------------------------
   - type: web
     name: fine-service
@@ -98,7 +113,7 @@ services:
 envVarGroups:
   - name: bibliotech-shared-config
     envVars:
-      # External Eureka Server (Already Deployed)
+      # Eureka Server URL
       - key: EUREKA_SERVER_URL
         value: https://my-backend-api-tefj.onrender.com/eureka/
 
@@ -107,7 +122,7 @@ envVarGroups:
         value: jdbc:postgresql://aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres?sslmode=require
       - key: SPRING_DATASOURCE_USERNAME
         value: postgres.minfdnvkjxlnrapmgbdd
-      # Sensitive secrets are NOT synced to git; Render prompts for them securely upon Blueprint creation
+      # Sensitive secrets
       - key: SPRING_DATASOURCE_PASSWORD
         sync: false
       - key: JWT_SECRET
