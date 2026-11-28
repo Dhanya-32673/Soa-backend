@@ -1,24 +1,124 @@
+# ==============================================================================
+# Render Blueprint (render.yaml) for Bibliotech Spring Boot Microservices
+# External Eureka Server: https://my-backend-api-tefj.onrender.com
+# Supabase PostgreSQL: aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres
+# ==============================================================================
+
 services:
+  # ----------------------------------------------------------------------------
+  # 1. API GATEWAY (Public Entrypoint)
+  # ----------------------------------------------------------------------------
   - type: web
-    name: bibliotech-backend
+    name: apigateway
     runtime: docker
+    dockerContext: .
     dockerfilePath: ./Dockerfile
     plan: starter
     healthCheckPath: /actuator/health
     envVars:
       - key: SERVICE_NAME
-        value: all
+        value: apigateway
+      - fromGroup: bibliotech-shared-config
+      - key: CORS_ALLOWED_ORIGINS
+        value: http://localhost:5173,https://*.onrender.com,https://*.vercel.app,https://*.netlify.app
+
+  # ----------------------------------------------------------------------------
+  # 2. AUTH SERVICE (/auth/**)
+  # ----------------------------------------------------------------------------
+  - type: web
+    name: auth-service
+    runtime: docker
+    dockerContext: .
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    envVars:
+      - key: SERVICE_NAME
+        value: auth-service
+      - fromGroup: bibliotech-shared-config
+
+  # ----------------------------------------------------------------------------
+  # 3. USER SERVICE (/users/**)
+  # ----------------------------------------------------------------------------
+  - type: web
+    name: userservice
+    runtime: docker
+    dockerContext: .
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    envVars:
+      - key: SERVICE_NAME
+        value: userservice
+      - fromGroup: bibliotech-shared-config
+
+  # ----------------------------------------------------------------------------
+  # 4. BOOK SERVICE (/books/**)
+  # ----------------------------------------------------------------------------
+  - type: web
+    name: bookservice
+    runtime: docker
+    dockerContext: .
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    envVars:
+      - key: SERVICE_NAME
+        value: bookservice
+      - fromGroup: bibliotech-shared-config
+
+  # ----------------------------------------------------------------------------
+  # 5. LOAN SERVICE (/loans/**)
+  # ----------------------------------------------------------------------------
+  - type: web
+    name: loanservice
+    runtime: docker
+    dockerContext: .
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    envVars:
+      - key: SERVICE_NAME
+        value: loanservice
+      - fromGroup: bibliotech-shared-config
+
+  # ----------------------------------------------------------------------------
+  # 6. FINE SERVICE (/fines/**)
+  # ----------------------------------------------------------------------------
+  - type: web
+    name: fine-service
+    runtime: docker
+    dockerContext: .
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    envVars:
+      - key: SERVICE_NAME
+        value: fine-service
+      - fromGroup: bibliotech-shared-config
+
+# ==============================================================================
+# Shared Environment Variables & Secrets
+# ==============================================================================
+envVarGroups:
+  - name: bibliotech-shared-config
+    envVars:
+      # External Eureka Server (Already Deployed)
+      - key: EUREKA_SERVER_URL
+        value: https://my-backend-api-tefj.onrender.com/eureka/
+
+      # Supabase PostgreSQL (IPv4 Session Pooler with SSL)
       - key: SPRING_DATASOURCE_URL
-        sync: false
+        value: jdbc:postgresql://aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres?sslmode=require
       - key: SPRING_DATASOURCE_USERNAME
-        sync: false
+        value: postgres.minfdnvkjxlnrapmgbdd
+      # Sensitive secrets are NOT synced to git; Render prompts for them securely upon Blueprint creation
       - key: SPRING_DATASOURCE_PASSWORD
         sync: false
       - key: JWT_SECRET
-        generateValue: true
-      - key: CORS_ALLOWED_ORIGINS
-        value: http://localhost:5173,https://*.onrender.com
-      - key: JPA_SHOW_SQL
-        value: "false"
+        sync: false
+
+      # JPA & Connection Pool Settings
       - key: JPA_DDL_AUTO
         value: update
+      - key: JPA_SHOW_SQL
+        value: "false"
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: DB_MIN_IDLE
+        value: "1"

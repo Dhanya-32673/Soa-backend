@@ -1,7 +1,8 @@
 #!/bin/sh
 set -e
 
-SERVICE="${SERVICE_NAME:-all}"
+SERVICE_INPUT="${SERVICE_NAME:-all}"
+SERVICE=$(echo "$SERVICE_INPUT" | tr '[:upper:]' '[:lower:]')
 
 if [ "$SERVICE" = "all" ]; then
   JVM_OPTS="${JAVA_OPTS:--Xms24m -Xmx64m -XX:+UseSerialGC -XX:TieredStopAtLevel=1}"
@@ -32,12 +33,44 @@ if [ "$SERVICE" = "all" ]; then
   echo "Starting API Gateway on port ${PORT:-8080}..."
   exec java $JVM_OPTS -jar /app/jars/apigateway.jar --server.port="${PORT:-8080}"
 else
+  # Individual microservice mode (Render Web Service)
+  case "$SERVICE" in
+    "auth"|"auth-service"|"authservice")
+      JAR_NAME="auth-service.jar"
+      ;;
+    "user"|"userservice"|"user-service")
+      JAR_NAME="userservice.jar"
+      ;;
+    "book"|"bookservice"|"book-service")
+      JAR_NAME="bookservice.jar"
+      ;;
+    "loan"|"loanservice"|"loan-service")
+      JAR_NAME="loanservice.jar"
+      ;;
+    "fine"|"fine-service"|"fineservice")
+      JAR_NAME="fine-service.jar"
+      ;;
+    "gateway"|"apigateway"|"api-gateway")
+      JAR_NAME="apigateway.jar"
+      ;;
+    "eureka"|"eurekaserver"|"eureka-server")
+      JAR_NAME="eurekaserver.jar"
+      ;;
+    *)
+      JAR_NAME="${SERVICE}.jar"
+      ;;
+  esac
+
   JVM_OPTS="${JAVA_OPTS:--XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0}"
-  JAR_PATH="/app/jars/${SERVICE}.jar"
+  JAR_PATH="/app/jars/${JAR_NAME}"
+
   if [ ! -f "$JAR_PATH" ]; then
-    echo "Unknown SERVICE_NAME: $SERVICE" >&2
+    echo "Unknown or missing SERVICE_NAME: $SERVICE_INPUT (looked for $JAR_PATH)" >&2
+    echo "Available JARs in /app/jars:" >&2
+    ls -la /app/jars >&2
     exit 1
   fi
-  echo "Starting ${SERVICE} on port ${PORT:-8080}..."
+
+  echo "Starting microservice '${SERVICE_INPUT}' using ${JAR_NAME} on port ${PORT:-8080}..."
   exec java $JVM_OPTS -jar "$JAR_PATH" --server.port="${PORT:-8080}"
 fi
