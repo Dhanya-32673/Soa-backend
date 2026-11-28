@@ -113,9 +113,9 @@ services:
 envVarGroups:
   - name: bibliotech-shared-config
     envVars:
-      # Eureka Server URL (Render Internal Network)
+      # Eureka Server URL (Render Public URL)
       - key: EUREKA_SERVER_URL
-        value: http://eurekaserver:10000/eureka/
+        value: https://eurekaserver-ljtq.onrender.com/eureka/
 
       # Supabase PostgreSQL (IPv4 Session Pooler with SSL)
       - key: SPRING_DATASOURCE_URL
