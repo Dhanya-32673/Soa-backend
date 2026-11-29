@@ -33,13 +33,23 @@ public class JwtFilter extends OncePerRequestFilter {
                 Claims claims = jwtUtil.validateAndGetClaims(token);
                 String username = claims.getSubject();
                 String role = claims.get("role", String.class);
+                Object rawUserId = claims.get("userId");
+                Long userId = null;
+                if (rawUserId instanceof Number number) {
+                    userId = number.longValue();
+                } else if (rawUserId instanceof String str && !str.isBlank()) {
+                    userId = Long.parseLong(str.trim());
+                }
 
-                var authToken = new UsernamePasswordAuthenticationToken(
-                        username,
-                        null,
-                        List.of(new SimpleGrantedAuthority("ROLE_" + role))
-                );
-                SecurityContextHolder.getContext().setAuthentication(authToken);
+                if (username != null && role != null) {
+                    UserPrincipal principal = new UserPrincipal(userId, username, role);
+                    var authToken = new UsernamePasswordAuthenticationToken(
+                            principal,
+                            null,
+                            List.of(new SimpleGrantedAuthority("ROLE_" + role))
+                    );
+                    SecurityContextHolder.getContext().setAuthentication(authToken);
+                }
             } catch (Exception e) {
                 SecurityContextHolder.clearContext();
             }

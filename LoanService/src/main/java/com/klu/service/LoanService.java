@@ -9,6 +9,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -25,6 +27,9 @@ public class LoanService {
 
     private final LoanRepository repository;
     private final RestTemplate restTemplate;
+    private final ReservationService reservationService;
+    private final BookConcurrencyCoordinator concurrencyCoordinator;
+    private final TransactionTemplate txTemplate;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${fine.loan-period-days:14}")
@@ -32,10 +37,16 @@ public class LoanService {
 
     public LoanService(
             LoanRepository repository,
-            RestTemplate restTemplate) {
+            RestTemplate restTemplate,
+            ReservationService reservationService,
+            BookConcurrencyCoordinator concurrencyCoordinator,
+            PlatformTransactionManager transactionManager) {
 
         this.repository = repository;
         this.restTemplate = restTemplate;
+        this.reservationService = reservationService;
+        this.concurrencyCoordinator = concurrencyCoordinator;
+        this.txTemplate = new TransactionTemplate(transactionManager);
     }
 
     // ==========================================
@@ -124,14 +135,28 @@ public class LoanService {
     }
 
     // ==========================================
-    // RETURN BOOK (LOAN -> FINE -> BOOK FLOW)
+    // RETURN BOOK (LOAN -> FINE -> RESERVATION QUEUE OR BOOK INVENTORY)
     // ==========================================
 
     public Loan returnBook(Long id) {
+        Loan initialLookup = getLoanById(id);
+        Long bookId = initialLookup.getBookId();
 
-        Loan loan = getLoanById(id);
+        return concurrencyCoordinator.executeWithBookLock(bookId, () ->
+                txTemplate.execute(status -> returnBookLockedInternal(id))
+        );
+    }
 
-        // Check if already returned
+    private Loan returnBookLockedInternal(Long id) {
+        Loan loan = repository.findByIdForUpdate(id)
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Loan not found"
+                        )
+                );
+
+        // Idempotency guard: prevent double return or duplicate reservation assignment
         if ("RETURNED".equalsIgnoreCase(loan.getStatus())) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -166,27 +191,36 @@ public class LoanService {
                 }
             }
         } catch (Exception ex) {
-            // Do not fail return if fine service is momentarily offline; record 0.0 or log
+            // Do not fail return if fine service is momentarily offline; record 0.0
             fineAmount = 0.0;
         }
 
-        // Step B: Tell Book Service to increment available copies
-        String bookUrl = "http://BOOKSERVICE/books/"
-                + loan.getBookId()
-                + "/return";
+        // Step B: Expire any overdue pickups first, then assign to next eligible reservation OR restore inventory
+        reservationService.processExpiredReservationsForBook(loan.getBookId());
+        boolean assignedToReservation = reservationService.assignReturnedCopyIfWaitingInLockedTx(
+                loan.getBookId(),
+                loan.getLoanId()
+        );
 
-        try {
-            restTemplate.put(bookUrl, null);
-        } catch (HttpClientErrorException.NotFound ex) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Book not found"
-            );
-        } catch (Exception ex) {
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "Book Service unavailable: " + ex.getMessage()
-            );
+        if (!assignedToReservation) {
+            // Nobody waiting: follow existing book-return inventory logic
+            String bookUrl = "http://BOOKSERVICE/books/"
+                    + loan.getBookId()
+                    + "/return";
+
+            try {
+                restTemplate.put(bookUrl, null);
+            } catch (HttpClientErrorException.NotFound ex) {
+                throw new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Book not found"
+                );
+            } catch (Exception ex) {
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "Book Service unavailable: " + ex.getMessage()
+                );
+            }
         }
 
         // Step C: Update loan status and return date

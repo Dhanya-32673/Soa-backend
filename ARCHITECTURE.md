@@ -1,103 +1,85 @@
 # SYSTEM ARCHITECTURE & TOPOLOGY SPECIFICATION
 
 **Platform:** Bibliotech Academic Resource & Circulation Management System  
-**Pattern:** Distributed Microservices Architecture with Reactive API Gateway & Dynamic Registry  
+**Pattern:** Dockerized Microservices Architecture with Spring Cloud Gateway, Netflix Eureka Discovery, PostgreSQL 15, and React 18 SPA
 
 ---
 
 ## 1. High-Level Architecture Diagram
 
-```
-                                  +---------------------------------------+
-                                  |         Vercel React 18 SPA           |
-                                  | (library-management-one-liard.vercel) |
-                                  +---------------------------------------+
-                                                      |
-                                                      | HTTPS / REST (JWT)
-                                                      v
-                                  +---------------------------------------+
-                                  |       Spring Cloud API Gateway        |
-                                  |       (apigateway-2hq4.onrender.com)  |
-                                  +---------------------------------------+
-                                         |         |         |         |
-         +-------------------------------+         |         |         +-------------------------------+
-         |                                         |         |                                         |
-         v                                         v         v                                         v
-+------------------+                      +------------------+                      +------------------+
-|   Auth Service   |                      |   Book Service   |                      |   User Service   |
-| (Port 8081/443)  |                      | (Port 8082/443)  |                      | (Port 8083/443)  |
-+------------------+                      +------------------+                      +------------------+
-         |                                         |                                         |
-         |                                         |                                         |
-         +-----------------------------------------+-----------------------------------------+
-                                                   |
-                        +--------------------------+--------------------------+
-                        |                                                     |
-                        v                                                     v
-             +--------------------+                                +--------------------+
-             |    Loan Service    |                                |    Fine Service    |
-             |  (Port 8084/443)   |                                |  (Port 8085/443)   |
-             +--------------------+                                +--------------------+
-                        |                                                     |
-                        +--------------------------+--------------------------+
-                                                   |
-                                                   v
-                               +---------------------------------------+
-                               |     Eureka Discovery Registry         |
-                               |    (eurekaserver-ljtq.onrender.com)   |
-                               +---------------------------------------+
-                                                   |
-                                                   v
-                               +---------------------------------------+
-                               |      Supabase PostgreSQL Cluster      |
-                               | (aws-1-ap-northeast-2.pooler:5432)    |
-                               +---------------------------------------+
+```mermaid
+flowchart TB
+    User["Student / Faculty / Librarian Browser"] -->|HTTP :80| Frontend["React 18 + Vite 5 + Tailwind SPA (Nginx :80)"]
+    Frontend -->|"/api/* Reverse Proxy"| Gateway["Spring Cloud API Gateway (:8080)"]
+
+    subgraph Services["Docker Compose Internal Network (bibliotech-net)"]
+        Gateway -->|"/auth/**"| Auth["Auth Service (:8081)"]
+        Gateway -->|"/users/**"| UserSvc["User Service (:8082)"]
+        Gateway -->|"/books/**"| Book["Book Service (:8083)"]
+        Gateway -->|"/loans/** & /reservations/**"| Loan["Loan Service + Reservation Engine (:8084)"]
+        Gateway -->|"/fines/**"| Fine["Fine Service (:8085)"]
+
+        Loan -->|"RestTemplate (@LoadBalanced)"| Book
+        Loan -->|"RestTemplate (@LoadBalanced)"| UserSvc
+
+        Eureka["Netflix Eureka Discovery Server (:8761)"]
+        Auth -.-> Eureka
+        UserSvc -.-> Eureka
+        Book -.-> Eureka
+        Loan -.-> Eureka
+        Fine -.-> Eureka
+        Gateway -.-> Eureka
+    end
+
+    Auth --> DB[("PostgreSQL 15 (:5432, pgdata volume)")]
+    UserSvc --> DB
+    Book --> DB
+    Loan --> DB
+    Fine --> DB
 ```
 
 ---
 
-## 2. Component Directory & Responsibilities
+## 2. Reservation Ownership Architectural Decision
 
-### 1. Eureka Server (`eurekaserver`)
-- **Port:** 8761 (internal), 443 (Render HTTPS)
-- **Technology:** Spring Cloud Netflix Eureka Server
-- **Role:** Centralized service registry. Microservices periodically send heartbeats (every 30s) and register their public/internal hostnames for dynamic discovery.
-
-### 2. API Gateway (`apigateway`)
-- **Port:** 8080 (internal), 443 (Render HTTPS)
-- **Technology:** Spring Cloud Gateway (Project Reactor Netty)
-- **Role:** Single point of entry. Enforces global CORS policies, intercepts requests, handles route rewrites, and balances load across downstream service instances.
-
-### 3. Auth Service (`auth-service`)
-- **Port:** 8081 (internal), 443 (Render HTTPS)
-- **Technology:** Spring Boot 3, Spring Security 6, JJWT
-- **Role:** Authenticates credentials, signs JWT bearer tokens (HS256) with role claims (`ROLE_STUDENT`, `ROLE_LIBRARIAN`), and registers new academic members.
-
-### 4. Book Service (`bookservice`)
-- **Port:** 8082 (internal), 443 (Render HTTPS)
-- **Technology:** Spring Boot 3, Spring Data JPA
-- **Role:** Manages the academic catalog. Implements complete CRUD operations, availability tracking, and atomic inventory increment/decrement routines during borrowing and returns.
-
-### 5. User Service (`UserService`)
-- **Port:** 8083 (internal), 443 (Render HTTPS)
-- **Technology:** Spring Boot 3, Spring Data JPA
-- **Role:** Manages user profiles, department mappings, membership statuses, and student ID lookups.
-
-### 6. Loan Service (`LoanService`)
-- **Port:** 8084 (internal), 443 (Render HTTPS)
-- **Technology:** Spring Boot 3, Spring Data JPA, RestClient
-- **Role:** Orchestrates circulation workflows. Verifies student token borrowing quotas, checks out books via inter-service calls to Book Service, tracks due dates, and records returns.
-
-### 7. Fine Service (`fine-service`)
-- **Port:** 8085 (internal), 443 (Render HTTPS)
-- **Technology:** Spring Boot 3, Spring Data JPA
-- **Role:** Calculates daily overdue penalties, generates fine statements, and handles librarian payment settlement clearances.
+Reservation queue management (`book_reservations`, `book_queue_locks`, `reservation_notifications`) is implemented inside **`LoanService` (:8084)** rather than a separate microservice because:
+- **Transactional Coupling with Circulation Return:** Returning a loan (`LoanService.returnBook`) and assigning the freed copy (`ReservationService.assignReturnedBookToNextReservation`) execute under a shared transaction boundary and per-book concurrency lock (`BookConcurrencyCoordinator`), preventing race conditions where another user borrows a returned copy before the top reservation claims it.
+- **Shared Orchestration Dependencies:** `LoanService` already maintains load-balanced inter-service clients (`BookCatalogClient` -> `bookservice` / `userservice`), JWT forwarding (`RestTemplateConfig`), and Spring Scheduling (`@EnableScheduling` for `ReservationExpiryScheduler`).
+- **Gateway Routing:** `apigateway` declares explicit `reservation-service` route `Path=/reservations/**` forwarding to `${LOAN_SERVICE_URI}` (`http://loanservice:8084`), keeping clean API separation at the gateway edge.
 
 ---
 
-## 3. Communication Patterns
+## 3. Component Directory & Responsibilities
 
-1. **Client-to-Backend:** Asynchronous HTTPS REST calls from React SPA to API Gateway using JWT Bearer authentication headers.
-2. **Service Discovery:** Microservices self-register with Eureka on startup and discover peer instances using service virtual names.
-3. **Synchronous Inter-Service Calls:** Microservices communicate using Spring `RestClient` or `RestTemplate` configured with load-balanced service identifiers.
-4. **Data Persistence:** Spring Data JPA over connection-pooled TLS JDBC to Supabase PostgreSQL.
+### 1. Eureka Server (`eurekaserver` — Port 8761)
+Centralized service discovery registry where all Spring Boot microservices register heartbeats.
+
+### 2. API Gateway (`apigateway` — Port 8080)
+Reactive Spring Cloud Gateway handling global CORS and path-based routing for `/auth/**`, `/users/**`, `/books/**`, `/loans/**`, `/reservations/**`, and `/fines/**`.
+
+### 3. Auth Service (`auth-service` — Port 8081)
+Issues HS256 JWT tokens with `userId`, `username`, and `role` (`STUDENT`, `FACULTY`, `LIBRARIAN`) claims using BCrypt password verification.
+
+### 4. User Service (`UserService` — Port 8082)
+Maintains member directory records (`users`) accessible to borrowers (self/lookup) and librarians (full CRUD).
+
+### 5. Book Service (`bookservice` — Port 8083)
+Catalog CRUD + transactional inventory control (`borrowBook`, `returnBook`) safeguarded with `PESSIMISTIC_WRITE` row locks (`BookRepository.findByIdForUpdate`).
+
+### 6. Loan & Reservation Service (`LoanService` — Port 8084)
+- **Loan Management:** 14-day checkout, active loan lookup, due-date calculation, return processing, overdue detection.
+- **Reservation Queue Engine:**
+  - `BookConcurrencyCoordinator`: Combines fair per-book `ReentrantLock` with DB row-level `PESSIMISTIC_WRITE` lock on `book_queue_locks`.
+  - `ReservationService`: Enforces priority queueing (`FACULTY` > `STUDENT`, FIFO within tier), return-triggered `READY_FOR_PICKUP` hold assignment (keeping public `availableCopies == 0`), owner-verified pickup conversion into a `Loan`, dynamic position recalculation on cancellation, and expired-hold cascade reassignment.
+  - `ReservationExpiryScheduler`: Periodic `@Scheduled(cron = "0 */5 * * * ?")` expiry sweep using `JwtUtil.generateInternalServiceToken()` when calling `BookService` outside an HTTP request context.
+
+### 7. Fine Service (`fine-service` — Port 8085)
+Computes overdue penalties (₹5.00/day past 14-day grace period) and supports librarian payment settlement.
+
+---
+
+## 4. Concurrency & Security Invariants
+
+1. **Double-Assign Prevention:** `uq_reservation_assigned_loan` partial unique index prevents returning the same loan twice from assigning two reservations.
+2. **Duplicate Queue Prevention:** `uq_active_reservation_user_book` partial unique index guarantees one active reservation per `(user_id, book_id)`.
+3. **JWT Principal Enforcement:** Reservation endpoints extract authenticated `userId` and `role` directly from verified JWT `UserPrincipal` claims (`ReservationController`), preventing client-side impersonation.

@@ -130,6 +130,27 @@ public class AuthServiceIntegrationTest {
     }
 
     @Test
+    @DisplayName("Positive: Register faculty member and verify FACULTY role in JWT")
+    void testRegisterFaculty() throws Exception {
+        RegisterRequest facultyReq = new RegisterRequest("prof_sharma", "facultyPass123", Role.FACULTY);
+
+        mockMvc.perform(post("/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(facultyReq)))
+                .andExpect(status().isOk());
+
+        LoginRequest loginReq = new LoginRequest("prof_sharma", "facultyPass123");
+        MvcResult res = mockMvc.perform(post("/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(loginReq)))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        AuthResponse authRes = objectMapper.readValue(res.getResponse().getContentAsString(), AuthResponse.class);
+        assertEquals("FACULTY", authRes.getRole());
+    }
+
+    @Test
     @DisplayName("Negative: Registration validation fails on blank or short credentials (400)")
     void testRegisterValidationFailure() throws Exception {
         RegisterRequest invalidReq = new RegisterRequest("", "123", Role.STUDENT);

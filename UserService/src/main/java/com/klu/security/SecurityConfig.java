@@ -27,8 +27,8 @@ public class SecurityConfig {
                 // Allow user creation / registration
                 .requestMatchers(HttpMethod.POST, "/users").permitAll()
 
-                // Profile lookup allowed for students and librarians
-                .requestMatchers(HttpMethod.GET, "/users/*").hasAnyRole("STUDENT", "LIBRARIAN")
+                // Profile lookup allowed for students, faculty, and librarians
+                .requestMatchers(HttpMethod.GET, "/users/*").hasAnyRole("STUDENT", "FACULTY", "LIBRARIAN")
 
                 // Administrative operations restricted to librarians
                 .requestMatchers(HttpMethod.GET, "/users").hasRole("LIBRARIAN")

@@ -27,8 +27,8 @@ public class SecurityConfig {
                 // Public catalog browsing
                 .requestMatchers(HttpMethod.GET, "/books", "/books/**").permitAll()
 
-                // Borrow and return operations allowed for students and librarians
-                .requestMatchers(HttpMethod.PUT, "/books/*/borrow", "/books/*/return").hasAnyRole("STUDENT", "LIBRARIAN")
+                // Borrow and return operations allowed for students, faculty, and librarians
+                .requestMatchers(HttpMethod.PUT, "/books/*/borrow", "/books/*/return").hasAnyRole("STUDENT", "FACULTY", "LIBRARIAN")
 
                 // Inventory management strictly restricted to librarians
                 .requestMatchers(HttpMethod.POST, "/books").hasRole("LIBRARIAN")

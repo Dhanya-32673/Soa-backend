@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.klu.entity.Book;
@@ -62,9 +63,12 @@ public class BookService {
         return book.getAvailableCopies() > 0;
     }
 
-    // Borrow book
+    // Borrow book (pessimistic lock prevents race conditions on concurrent borrows)
+    @Transactional
     public Book borrowBook(Long id) {
-        Book book = getBookById(id);
+        Book book = repository.findByIdForUpdate(id)
+                .orElseThrow(() ->
+                        new ResponseStatusException(HttpStatus.NOT_FOUND, "Book not found with id: " + id));
 
         // No copies available
         if (book.getAvailableCopies() <= 0) {
@@ -77,9 +81,12 @@ public class BookService {
         return repository.save(book);
     }
 
-    // Return book
+    // Return book (pessimistic lock prevents lost updates on concurrent returns)
+    @Transactional
     public Book returnBook(Long id) {
-        Book book = getBookById(id);
+        Book book = repository.findByIdForUpdate(id)
+                .orElseThrow(() ->
+                        new ResponseStatusException(HttpStatus.NOT_FOUND, "Book not found with id: " + id));
 
         // Increase available copies
         book.setAvailableCopies(book.getAvailableCopies() + 1);

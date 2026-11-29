@@ -230,11 +230,11 @@ public class GatewayHomeController {
 
                         <div class="card">
                             <div class="card-header">
-                                <span class="card-title">🔄 Loan Service</span>
+                                <span class="card-title">🔄 Loan &amp; Reservation Service</span>
                                 <span class="port">:8084</span>
                             </div>
-                            <p class="desc">Active circulation, duplicate borrow prevention, and full return lifecycle.</p>
-                            <div class="route-badge">GET /loans/overdue</div>
+                            <p class="desc">Active circulation, priority book reservation queues, auto-assignment on return, and expiry automation.</p>
+                            <div class="route-badge">POST /reservations/{bookId}</div>
                             <a href="/loans/overdue" class="btn-link">View Overdue Loans (Auth) &rarr;</a>
                         </div>
 
@@ -323,8 +323,20 @@ public class GatewayHomeController {
                                 <tr>
                                     <td><span class="method put">PUT</span></td>
                                     <td><code>/loans/{id}/return</code></td>
-                                    <td>STUDENT / LIBRARIAN</td>
-                                    <td>Return book (Loan &rarr; Fine &rarr; Book flow)</td>
+                                    <td>STUDENT / FACULTY / LIBRARIAN</td>
+                                    <td>Return book (auto-assigns reservation queue or restores stock)</td>
+                                </tr>
+                                <tr>
+                                    <td><span class="method post">POST</span></td>
+                                    <td><code>/reservations/{bookId}</code></td>
+                                    <td>STUDENT / FACULTY</td>
+                                    <td>Reserve unavailable book with priority waiting queue</td>
+                                </tr>
+                                <tr>
+                                    <td><span class="method post">POST</span></td>
+                                    <td><code>/reservations/{id}/pickup</code></td>
+                                    <td>Assigned Owner</td>
+                                    <td>Complete pickup of ready reservation &amp; create loan</td>
                                 </tr>
                                 <tr>
                                     <td><span class="method get">GET</span></td>

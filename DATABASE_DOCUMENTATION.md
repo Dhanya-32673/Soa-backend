@@ -1,9 +1,8 @@
 # DATABASE ARCHITECTURE & RELATIONAL SCHEMA SPECIFICATION
 
-**Database Engine:** PostgreSQL 15 (Supabase Managed Cloud)  
-**Host:** `aws-1-ap-northeast-2.pooler.supabase.com`  
-**Port:** `5432`  
-**Connection Protocol:** JDBC with SSL (`sslmode=require`)  
+**Database Engine:** PostgreSQL 15 (`postgres:15-alpine`)  
+**Docker Container:** `bibliotech-postgres` (`pgdata` persistent named volume, port `5432`)  
+**Migration Script:** `backend/database/migrations/V2__book_reservation_queue.sql`
 
 ---
 
@@ -11,18 +10,19 @@
 
 ```mermaid
 erDiagram
-    USERS ||--o{ LOANS : "issues"
-    BOOKS ||--o{ LOANS : "borrowed_in"
-    USERS ||--o{ FINES : "incurs"
-    LOANS ||--o| FINES : "originates"
-
-    USERS {
-        bigint id PK
+    AUTH_USERS {
+        bigint user_id PK
         varchar username UK
         varchar password
         varchar email UK
         varchar role
-        int available_tokens
+    }
+
+    USERS {
+        bigint user_id PK
+        varchar name
+        varchar email
+        varchar membership_type
     }
 
     BOOKS {
@@ -34,8 +34,8 @@ erDiagram
 
     LOANS {
         bigint loan_id PK
-        bigint user_id FK
-        bigint book_id FK
+        bigint user_id
+        bigint book_id
         date issue_date
         date due_date
         date return_date
@@ -44,61 +44,114 @@ erDiagram
 
     FINES {
         bigint fine_id PK
-        bigint user_id FK
-        bigint loan_id FK
-        numeric amount
+        bigint rental_id
+        numeric fine_amount
         varchar status
-        date calculated_date
+        date fine_date
     }
+
+    BOOK_QUEUE_LOCKS {
+        bigint book_id PK
+        timestamp updated_at
+    }
+
+    BOOK_RESERVATIONS {
+        bigint id PK
+        varchar reservation_number UK
+        bigint book_id
+        varchar book_title
+        varchar book_author
+        bigint user_id
+        varchar username
+        timestamp reservation_date
+        int queue_position
+        varchar priority
+        varchar status
+        timestamp assigned_date
+        timestamp expiry_date
+        varchar notification_status
+        bigint assigned_loan_id
+        bigint completed_loan_id
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    RESERVATION_NOTIFICATIONS {
+        bigint id PK
+        bigint user_id
+        bigint reservation_id FK
+        bigint book_id
+        varchar book_title
+        varchar notification_type
+        text message
+        timestamp pickup_deadline
+        boolean is_read
+        timestamp created_at
+    }
+
+    BOOK_RESERVATIONS ||--o{ RESERVATION_NOTIFICATIONS : "triggers"
+    BOOK_QUEUE_LOCKS ||--o{ BOOK_RESERVATIONS : "serializes_queue"
+    BOOKS ||--o{ LOANS : "borrowed_in"
+    BOOKS ||--o{ BOOK_RESERVATIONS : "reserved_for"
 ```
 
 ---
 
-## 2. Table Schemas & Constraints
+## 2. Updated & New Schemas (`V2__book_reservation_queue.sql`)
 
-### 1. `users` Table
+### 1. `auth_users` Role Constraint Extension
+`auth_users_role_check` permits:
+- `'STUDENT'`
+- `'FACULTY'` *(added in V2 for priority reservation queue tiering)*
+- `'LIBRARIAN'`
+
+### 2. `book_queue_locks` Table
 | Column Name | Data Type | Constraints | Description |
-|:---|:---|:---|:---|
-| `id` | `BIGSERIAL` | `PRIMARY KEY` | Unique user identifier |
-| `username` | `VARCHAR(100)` | `NOT NULL, UNIQUE` | Academic login handle |
-| `password` | `VARCHAR(255)` | `NOT NULL` | BCrypt encrypted hash (strength 10) |
-| `email` | `VARCHAR(150)` | `NOT NULL, UNIQUE` | University email |
-| `role` | `VARCHAR(50)` | `NOT NULL` | Security role (`ROLE_STUDENT` or `ROLE_LIBRARIAN`) |
-| `available_tokens`| `INT` | `DEFAULT 3, CHECK >= 0` | Remaining book checkout quota |
+|---|---|---|---|
+| `book_id` | `BIGINT` | `PRIMARY KEY` | Target book locked via `PESSIMISTIC_WRITE` during queue/return mutations |
+| `updated_at` | `TIMESTAMP` | `NOT NULL DEFAULT CURRENT_TIMESTAMP` | Last lock acquisition timestamp |
 
-### 2. `books` Table
+### 3. `book_reservations` Table
 | Column Name | Data Type | Constraints | Description |
-|:---|:---|:---|:---|
-| `book_id` | `BIGSERIAL` | `PRIMARY KEY` | Central catalog identifier |
-| `title` | `VARCHAR(255)` | `NOT NULL` | Academic title |
-| `author` | `VARCHAR(255)` | `NOT NULL` | Author / Principal Investigator |
-| `available_copies`| `INT` | `NOT NULL, CHECK >= 0` | Available physical volume count |
+|---|---|---|---|
+| `id` | `BIGSERIAL` | `PRIMARY KEY` | Internal reservation ID |
+| `reservation_number` | `VARCHAR(64)` | `NOT NULL UNIQUE` | Human-readable code (`RES-yyyyMMdd-XXXXXX`) |
+| `book_id` | `BIGINT` | `NOT NULL` | Referenced catalog book ID |
+| `book_title` | `VARCHAR(255)` | `NULL` | Cached catalog title |
+| `book_author` | `VARCHAR(255)` | `NULL` | Cached author |
+| `user_id` | `BIGINT` | `NOT NULL` | Borrower user ID from JWT |
+| `username` | `VARCHAR(100)` | `NULL` | Borrower username |
+| `reservation_date` | `TIMESTAMP` | `NOT NULL DEFAULT CURRENT_TIMESTAMP` | Queue entry timestamp |
+| `queue_position` | `INTEGER` | `NULL` | Current rank among active `WAITING` requests (`1..N`) |
+| `priority` | `VARCHAR(32)` | `NOT NULL CHECK IN ('FACULTY','STUDENT')` | Derived strictly from authenticated user role |
+| `status` | `VARCHAR(32)` | `NOT NULL CHECK IN ('WAITING','READY_FOR_PICKUP','COMPLETED','CANCELLED','EXPIRED')` | Lifecycle state |
+| `assigned_date` | `TIMESTAMP` | `NULL` | Timestamp when returned copy was assigned |
+| `expiry_date` | `TIMESTAMP` | `NULL` | 48-hour hold pickup deadline |
+| `notification_status` | `VARCHAR(32)` | `NOT NULL DEFAULT 'NONE'` | `NONE`, `SENT`, or `READ` |
+| `assigned_loan_id` | `BIGINT` | `NULL` | Returned loan ID that triggered hold assignment |
+| `completed_loan_id` | `BIGINT` | `NULL` | Created checkout loan ID upon pickup |
+| `created_at` | `TIMESTAMP` | `NOT NULL` | Creation timestamp (FIFO tie-breaker) |
+| `updated_at` | `TIMESTAMP` | `NOT NULL` | Last modification timestamp |
 
-### 3. `loans` Table
+#### Indexes & Partial Unique Constraints
+- `uq_active_reservation_user_book`: `UNIQUE (user_id, book_id) WHERE status IN ('WAITING', 'READY_FOR_PICKUP')`
+- `uq_reservation_assigned_loan`: `UNIQUE (assigned_loan_id) WHERE assigned_loan_id IS NOT NULL`
+- `idx_res_book_status_priority_created`: `(book_id, status, priority, created_at, id)` *(Priority + FIFO ordering)*
+- `idx_res_user_status`: `(user_id, status)`
+- `idx_res_expiry`: `(status, expiry_date)`
+
+### 4. `reservation_notifications` Table
 | Column Name | Data Type | Constraints | Description |
-|:---|:---|:---|:---|
-| `loan_id` | `BIGSERIAL` | `PRIMARY KEY` | Unique transaction ID |
-| `user_id` | `BIGINT` | `NOT NULL, REFERENCES users(id)` | Borrower ID |
-| `book_id` | `BIGINT` | `NOT NULL, REFERENCES books(book_id)` | Catalog Book ID |
-| `issue_date` | `DATE` | `NOT NULL` | Date when checkout was executed |
-| `due_date` | `DATE` | `NOT NULL` | Scheduled return deadline (+14 days) |
-| `return_date` | `DATE` | `NULL` | Actual check-in timestamp |
-| `status` | `VARCHAR(30)` | `NOT NULL` | Status (`ISSUED`, `RETURNED`, `OVERDUE`) |
+|---|---|---|---|
+| `id` | `BIGSERIAL` | `PRIMARY KEY` | Notification identifier |
+| `user_id` | `BIGINT` | `NOT NULL` | Target borrower ID |
+| `reservation_id` | `BIGINT` | `NOT NULL REFERENCES book_reservations(id) ON DELETE CASCADE` | Originating reservation |
+| `book_id` | `BIGINT` | `NOT NULL` | Catalog book ID |
+| `book_title` | `VARCHAR(255)` | `NOT NULL` | Book title |
+| `notification_type` | `VARCHAR(32)` | `NOT NULL` | `READY_FOR_PICKUP` or `EXPIRED` |
+| `message` | `TEXT` | `NOT NULL` | In-app notification alert text |
+| `pickup_deadline` | `TIMESTAMP` | `NULL` | Hold expiration timestamp |
+| `is_read` | `BOOLEAN` | `NOT NULL DEFAULT FALSE` | Unread badge state |
+| `created_at` | `TIMESTAMP` | `NOT NULL DEFAULT CURRENT_TIMESTAMP` | Notification creation time |
 
-### 4. `fines` Table
-| Column Name | Data Type | Constraints | Description |
-|:---|:---|:---|:---|
-| `fine_id` | `BIGSERIAL` | `PRIMARY KEY` | Fine record ID |
-| `user_id` | `BIGINT` | `NOT NULL, REFERENCES users(id)` | Student ID |
-| `loan_id` | `BIGINT` | `REFERENCES loans(loan_id)` | Originating overdue loan ID |
-| `amount` | `NUMERIC(10,2)` | `NOT NULL, CHECK >= 0` | Accumulated penalty amount |
-| `status` | `VARCHAR(30)` | `NOT NULL` | Payment status (`UNPAID`, `PAID`) |
-| `calculated_date`| `DATE` | `NOT NULL` | Date of penalty computation |
-
----
-
-## 3. Database Integrity & Protection Measures
-
-- **No Destructive Drops:** `spring.jpa.hibernate.ddl-auto=update` is configured across all services so production tables and records are never deleted or recreated during restarts.
-- **ACID Transactions:** Inter-service book checkout and returns use `@Transactional` annotations with connection rollbacks on network exceptions.
-- **Connection Pooling:** Managed via HikariCP with connection validation and keep-alive queries enabled.
+- Unique index `uq_notification_res_type`: `(reservation_id, notification_type)` ensures at most one notification per reservation transition event.

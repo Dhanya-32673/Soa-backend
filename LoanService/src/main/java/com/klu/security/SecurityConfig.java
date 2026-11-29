@@ -32,10 +32,19 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/loans").hasRole("LIBRARIAN")
                 .requestMatchers(HttpMethod.DELETE, "/loans/*").hasRole("LIBRARIAN")
 
-                // Borrowing, returning, and checking individual loans available for students and librarians
-                .requestMatchers(HttpMethod.POST, "/loans").hasAnyRole("STUDENT", "LIBRARIAN")
-                .requestMatchers(HttpMethod.PUT, "/loans/*/return").hasAnyRole("STUDENT", "LIBRARIAN")
-                .requestMatchers(HttpMethod.GET, "/loans/user/*", "/loans/book/*", "/loans/*").hasAnyRole("STUDENT", "LIBRARIAN")
+                // Borrowing, returning, and checking individual loans available for students, faculty, and librarians
+                .requestMatchers(HttpMethod.POST, "/loans").hasAnyRole("STUDENT", "FACULTY", "LIBRARIAN")
+                .requestMatchers(HttpMethod.PUT, "/loans/*/return").hasAnyRole("STUDENT", "FACULTY", "LIBRARIAN")
+                .requestMatchers(HttpMethod.GET, "/loans/user/*", "/loans/book/*", "/loans/*").hasAnyRole("STUDENT", "FACULTY", "LIBRARIAN")
+
+                // Admin reservation endpoints restricted strictly to librarians
+                .requestMatchers("/reservations/admin/**").hasRole("LIBRARIAN")
+
+                // Reservation management & in-app notifications for authenticated borrowers and librarians
+                .requestMatchers(HttpMethod.POST, "/reservations/*", "/reservations/*/pickup").hasAnyRole("STUDENT", "FACULTY", "LIBRARIAN")
+                .requestMatchers(HttpMethod.GET, "/reservations/**").hasAnyRole("STUDENT", "FACULTY", "LIBRARIAN")
+                .requestMatchers(HttpMethod.PUT, "/reservations/notifications/*/read").hasAnyRole("STUDENT", "FACULTY", "LIBRARIAN")
+                .requestMatchers(HttpMethod.DELETE, "/reservations/*").hasAnyRole("STUDENT", "FACULTY", "LIBRARIAN")
 
                 .requestMatchers("/error").permitAll()
                 .anyRequest().authenticated()

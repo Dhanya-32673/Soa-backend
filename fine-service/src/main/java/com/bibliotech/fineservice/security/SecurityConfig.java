@@ -26,7 +26,7 @@ public class SecurityConfig {
                 // Only librarians can mark a fine as paid (must be declared before generic /fines/**)
                 .requestMatchers("/fines/*/pay").hasRole("LIBRARIAN")
                 // Inter-service fine calculation and general fine queries
-                .requestMatchers("/fines/**").hasAnyRole("STUDENT", "LIBRARIAN")
+                .requestMatchers("/fines/**").hasAnyRole("STUDENT", "FACULTY", "LIBRARIAN")
                 .requestMatchers("/error").permitAll()
                 .anyRequest().authenticated()
             )

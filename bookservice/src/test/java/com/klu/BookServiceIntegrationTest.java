@@ -128,6 +128,17 @@ public class BookServiceIntegrationTest {
                 .content("{\"title\":\"Domain-Driven Design\",\"author\":\"Eric Evans\",\"availableCopies\":3}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.bookId").exists());
+
+        // Faculty can borrow/return books (but cannot add books)
+        String facultyJwt = createToken("prof1", "FACULTY");
+        mockMvc.perform(post("/books")
+                .header("Authorization", facultyJwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"Domain-Driven Design\",\"author\":\"Eric Evans\",\"availableCopies\":3}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/books/" + sampleBookId + "/borrow")
+                .header("Authorization", facultyJwt))
+                .andExpect(status().isOk());
     }
 
     @Test
